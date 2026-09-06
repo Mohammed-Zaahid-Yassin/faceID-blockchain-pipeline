@@ -1,0 +1,19 @@
+# TrustChain — Python dependencies
+# Install: pip install -r requirements.txt
+
+# Image processing & perceptual hashing (Module 1 & 2)
+Pillow>=10.0.0
+ImageHash>=4.3.1
+
+# Terminal output
+colorama>=0.4.6
+
+# Environment variable loading
+python-dotenv>=1.0.0
+
+# Blockchain (Module 3) — optional for local-only use
+# Required only for --backend sepolia
+web3>=6.0.0
+
+# Standard library only (no extra install needed):
+#   hashlib, sqlite3, json, time, pathlib, dataclasses, struct, math, io

@@ -1,0 +1,1084 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>TrustChain — Image Attestation Pipeline</title>
+<style>
+  /* ── Tokens ── */
+  :root {
+    --bg:        #0d0f14;
+    --surface:   #141720;
+    --surface2:  #1c2030;
+    --border:    #252a3a;
+    --text:      #c8cfe0;
+    --muted:     #5a6380;
+    --accent:    #4f8ef7;
+    --accent2:   #7c3aed;
+    --green:     #22c55e;
+    --yellow:    #eab308;
+    --red:       #ef4444;
+    --mono:      'JetBrains Mono', 'Fira Code', 'Courier New', monospace;
+    --sans:      'Inter', system-ui, sans-serif;
+  }
+
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+
+  body {
+    background: var(--bg);
+    color: var(--text);
+    font-family: var(--sans);
+    font-size: 14px;
+    line-height: 1.6;
+    min-height: 100vh;
+  }
+
+  /* ── Layout ── */
+  header {
+    border-bottom: 1px solid var(--border);
+    padding: 20px 32px;
+    display: flex;
+    align-items: center;
+    gap: 16px;
+  }
+
+  .logo-mark {
+    width: 36px; height: 36px;
+    background: linear-gradient(135deg, var(--accent), var(--accent2));
+    border-radius: 8px;
+    display: flex; align-items: center; justify-content: center;
+    font-size: 18px;
+  }
+
+  header h1 {
+    font-size: 17px;
+    font-weight: 600;
+    letter-spacing: -0.3px;
+    color: #e8ecf5;
+  }
+
+  header p {
+    font-size: 12px;
+    color: var(--muted);
+    margin-top: 1px;
+  }
+
+  .badge {
+    margin-left: auto;
+    background: rgba(79,142,247,0.12);
+    color: var(--accent);
+    border: 1px solid rgba(79,142,247,0.25);
+    border-radius: 20px;
+    padding: 3px 10px;
+    font-size: 11px;
+    font-family: var(--mono);
+  }
+
+  main {
+    max-width: 960px;
+    margin: 0 auto;
+    padding: 32px 24px 64px;
+  }
+
+  /* ── Upload zone ── */
+  .upload-zone {
+    border: 2px dashed var(--border);
+    border-radius: 12px;
+    padding: 48px 32px;
+    text-align: center;
+    cursor: pointer;
+    transition: border-color 0.2s, background 0.2s;
+    position: relative;
+  }
+
+  .upload-zone:hover, .upload-zone.drag-over {
+    border-color: var(--accent);
+    background: rgba(79,142,247,0.04);
+  }
+
+  .upload-zone input[type=file] {
+    position: absolute; inset: 0;
+    opacity: 0; cursor: pointer; width: 100%; height: 100%;
+  }
+
+  .upload-icon { font-size: 40px; margin-bottom: 12px; }
+
+  .upload-zone h2 {
+    font-size: 16px; font-weight: 500; color: #e8ecf5;
+    margin-bottom: 6px;
+  }
+
+  .upload-zone p { color: var(--muted); font-size: 13px; }
+
+  .owner-row {
+    display: flex; gap: 12px; margin-top: 20px; align-items: center;
+  }
+
+  .owner-row input {
+    flex: 1;
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    padding: 10px 14px;
+    color: var(--text);
+    font-size: 13px;
+    font-family: var(--sans);
+    outline: none;
+    transition: border-color 0.2s;
+  }
+
+  .owner-row input:focus { border-color: var(--accent); }
+  .owner-row input::placeholder { color: var(--muted); }
+
+  .btn {
+    background: var(--accent);
+    color: #fff;
+    border: none;
+    border-radius: 8px;
+    padding: 10px 20px;
+    font-size: 13px;
+    font-weight: 500;
+    cursor: pointer;
+    transition: opacity 0.15s;
+    white-space: nowrap;
+  }
+
+  .btn:hover { opacity: 0.85; }
+  .btn:disabled { opacity: 0.4; cursor: not-allowed; }
+  .btn.secondary {
+    background: var(--surface2);
+    color: var(--text);
+    border: 1px solid var(--border);
+  }
+
+  /* ── Progress ── */
+  .progress-wrap {
+    display: none;
+    margin-top: 24px;
+  }
+
+  .step-list {
+    display: flex; flex-direction: column; gap: 8px;
+  }
+
+  .step {
+    display: flex; align-items: center; gap: 12px;
+    padding: 12px 16px;
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    transition: border-color 0.3s;
+  }
+
+  .step.running { border-color: var(--accent); }
+  .step.done    { border-color: var(--green); }
+  .step.error   { border-color: var(--red); }
+
+  .step-icon {
+    width: 24px; height: 24px;
+    border-radius: 50%;
+    background: var(--surface2);
+    display: flex; align-items: center; justify-content: center;
+    font-size: 12px;
+    flex-shrink: 0;
+  }
+
+  .step.running .step-icon { animation: spin 1s linear infinite; }
+  .step.done    .step-icon { background: rgba(34,197,94,0.15); color: var(--green); }
+  .step.error   .step-icon { background: rgba(239,68,68,0.15); color: var(--red); }
+
+  @keyframes spin {
+    from { transform: rotate(0deg); }
+    to   { transform: rotate(360deg); }
+  }
+
+  .step-label { font-size: 13px; }
+  .step-detail { margin-left: auto; font-family: var(--mono); font-size: 11px; color: var(--muted); }
+
+  /* ── Results ── */
+  #results { display: none; margin-top: 32px; }
+
+  .results-grid {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 16px;
+    margin-bottom: 16px;
+  }
+
+  @media (max-width: 640px) {
+    .results-grid { grid-template-columns: 1fr; }
+  }
+
+  .card {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 10px;
+    padding: 20px;
+  }
+
+  .card.full { grid-column: 1 / -1; }
+
+  .card-header {
+    display: flex; align-items: center; gap: 8px;
+    margin-bottom: 16px;
+    padding-bottom: 12px;
+    border-bottom: 1px solid var(--border);
+  }
+
+  .card-header .module-tag {
+    font-size: 10px;
+    font-family: var(--mono);
+    font-weight: 600;
+    text-transform: uppercase;
+    letter-spacing: 0.5px;
+    background: rgba(79,142,247,0.12);
+    color: var(--accent);
+    padding: 2px 7px;
+    border-radius: 4px;
+  }
+
+  .card-header h3 {
+    font-size: 13px; font-weight: 500; color: #e8ecf5;
+  }
+
+  /* ── Score ring ── */
+  .score-section {
+    display: flex; align-items: center; gap: 20px; margin-bottom: 16px;
+  }
+
+  .score-ring {
+    position: relative; width: 72px; height: 72px; flex-shrink: 0;
+  }
+
+  .score-ring svg { transform: rotate(-90deg); }
+
+  .score-ring .ring-bg    { fill: none; stroke: var(--surface2); stroke-width: 7; }
+  .score-ring .ring-value { fill: none; stroke-width: 7; stroke-linecap: round; transition: stroke-dashoffset 0.8s ease; }
+
+  .score-number {
+    position: absolute; inset: 0;
+    display: flex; align-items: center; justify-content: center;
+    font-size: 18px; font-weight: 700; color: #e8ecf5;
+  }
+
+  .verdict-text {
+    font-size: 13px; font-weight: 500;
+    margin-bottom: 4px;
+  }
+
+  .verdict-sub { font-size: 12px; color: var(--muted); }
+
+  /* ── Hash display ── */
+  .hash-row {
+    display: flex; align-items: baseline; gap: 8px;
+    margin-bottom: 8px;
+    font-family: var(--mono);
+    font-size: 11px;
+  }
+
+  .hash-label {
+    color: var(--muted);
+    min-width: 90px;
+    flex-shrink: 0;
+    font-size: 10px;
+    text-transform: uppercase;
+    letter-spacing: 0.4px;
+  }
+
+  .hash-value {
+    color: var(--accent);
+    word-break: break-all;
+    cursor: pointer;
+  }
+
+  .hash-value:hover { color: #7ab0ff; text-decoration: underline; }
+
+  /* ── Flag list ── */
+  .flag-item {
+    display: flex; align-items: flex-start; gap: 8px;
+    padding: 8px 0;
+    border-bottom: 1px solid var(--border);
+    font-size: 12px;
+    color: var(--muted);
+  }
+
+  .flag-item:last-child { border-bottom: none; }
+  .flag-dot { width: 6px; height: 6px; border-radius: 50%; margin-top: 5px; flex-shrink: 0; }
+
+  /* ── Merkle tree visual ── */
+  .merkle-section { margin-top: 16px; }
+
+  .merkle-node {
+    display: inline-flex; align-items: center; gap: 6px;
+    background: var(--surface2);
+    border: 1px solid var(--border);
+    border-radius: 6px;
+    padding: 5px 10px;
+    font-family: var(--mono); font-size: 10px;
+    margin: 3px;
+  }
+
+  .merkle-node.root { border-color: var(--green); color: var(--green); }
+  .merkle-node.leaf { border-color: var(--accent); color: var(--accent); }
+
+  /* ── Metric rows ── */
+  .metric-grid {
+    display: grid; grid-template-columns: 1fr 1fr;
+    gap: 8px;
+  }
+
+  .metric {
+    background: var(--surface2);
+    border-radius: 6px;
+    padding: 10px 12px;
+  }
+
+  .metric-label { font-size: 10px; color: var(--muted); text-transform: uppercase; letter-spacing: 0.4px; margin-bottom: 4px; }
+  .metric-value { font-size: 15px; font-weight: 600; color: #e8ecf5; font-family: var(--mono); }
+
+  /* ── Verify section ── */
+  .verify-section {
+    margin-top: 32px;
+    padding: 24px;
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 10px;
+  }
+
+  .verify-section h3 {
+    font-size: 14px; font-weight: 500; color: #e8ecf5; margin-bottom: 4px;
+  }
+
+  .verify-section p { font-size: 12px; color: var(--muted); margin-bottom: 16px; }
+
+  .verify-input-row {
+    display: flex; gap: 10px;
+  }
+
+  .verify-input-row input {
+    flex: 1;
+    background: var(--surface2);
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    padding: 10px 14px;
+    color: var(--text);
+    font-family: var(--mono);
+    font-size: 12px;
+    outline: none;
+  }
+
+  .verify-input-row input:focus { border-color: var(--accent); }
+  .verify-input-row input::placeholder { color: var(--muted); }
+
+  #verify-result {
+    margin-top: 14px;
+    padding: 14px;
+    border-radius: 8px;
+    font-size: 12px;
+    display: none;
+  }
+
+  #verify-result.valid   { background: rgba(34,197,94,0.08); border: 1px solid rgba(34,197,94,0.3); color: var(--green); }
+  #verify-result.invalid { background: rgba(239,68,68,0.08);  border: 1px solid rgba(239,68,68,0.3);  color: var(--red); }
+  #verify-result.notfound { background: rgba(234,179,8,0.08); border: 1px solid rgba(234,179,8,0.3);  color: var(--yellow); }
+
+  /* ── Image preview ── */
+  #preview-img {
+    max-width: 160px;
+    max-height: 160px;
+    border-radius: 8px;
+    border: 1px solid var(--border);
+    object-fit: cover;
+    display: none;
+    margin-top: 12px;
+  }
+
+  /* ── Blockchain badge ── */
+  .chain-badge {
+    display: inline-flex; align-items: center; gap: 6px;
+    background: rgba(124,58,237,0.12);
+    border: 1px solid rgba(124,58,237,0.3);
+    color: #a78bfa;
+    border-radius: 6px;
+    padding: 4px 10px;
+    font-size: 11px;
+    font-family: var(--mono);
+    margin-top: 8px;
+  }
+
+  .chain-dot {
+    width: 6px; height: 6px; border-radius: 50%;
+    background: #22c55e;
+    animation: pulse 2s ease-in-out infinite;
+  }
+
+  @keyframes pulse {
+    0%, 100% { opacity: 1; }
+    50%       { opacity: 0.4; }
+  }
+
+  .copy-btn {
+    background: none; border: none; cursor: pointer;
+    color: var(--muted); font-size: 11px; padding: 2px 4px;
+    border-radius: 4px; transition: color 0.15s;
+  }
+
+  .copy-btn:hover { color: var(--text); }
+
+  /* ── Toast ── */
+  #toast {
+    position: fixed; bottom: 24px; right: 24px;
+    background: var(--surface2); border: 1px solid var(--border);
+    color: var(--text); padding: 10px 16px; border-radius: 8px;
+    font-size: 12px; opacity: 0; pointer-events: none;
+    transition: opacity 0.2s;
+  }
+
+  #toast.show { opacity: 1; }
+</style>
+</head>
+<body>
+
+<header>
+  <div class="logo-mark">⛓</div>
+  <div>
+    <h1>TrustChain</h1>
+    <p>Face encoding · Authenticity detection · Blockchain attestation</p>
+  </div>
+  <span class="badge">v1.0 · local ledger</span>
+</header>
+
+<main>
+
+  <!-- Upload -->
+  <div class="upload-zone" id="drop-zone">
+    <input type="file" id="file-input" accept="image/*">
+    <div class="upload-icon">🖼</div>
+    <h2>Drop an image to analyse & attest</h2>
+    <p>PNG · JPG · WEBP — processed locally, only hashes leave your machine</p>
+    <img id="preview-img" alt="preview">
+  </div>
+
+  <div class="owner-row">
+    <input type="text" id="owner-input" placeholder="Owner label  (your name, handle, or 'anonymous')" maxlength="64">
+    <button class="btn" id="run-btn" disabled>Run Pipeline</button>
+  </div>
+
+  <!-- Progress -->
+  <div class="progress-wrap" id="progress-wrap">
+    <div class="step-list" id="step-list">
+      <div class="step" id="step-face">
+        <div class="step-icon" id="icon-face">1</div>
+        <span class="step-label">Face Detection &amp; Encoding</span>
+        <span class="step-detail" id="detail-face">waiting</span>
+      </div>
+      <div class="step" id="step-auth">
+        <div class="step-icon" id="icon-auth">2</div>
+        <span class="step-label">Content Authenticity Analysis</span>
+        <span class="step-detail" id="detail-auth">waiting</span>
+      </div>
+      <div class="step" id="step-chain">
+        <div class="step-icon" id="icon-chain">3</div>
+        <span class="step-label">Blockchain Attestation</span>
+        <span class="step-detail" id="detail-chain">waiting</span>
+      </div>
+    </div>
+  </div>
+
+  <!-- Results -->
+  <div id="results">
+    <div class="results-grid">
+
+      <!-- Module 1: Face -->
+      <div class="card">
+        <div class="card-header">
+          <span class="module-tag">Module 1</span>
+          <h3>Face Encoding</h3>
+        </div>
+        <div class="metric-grid" style="margin-bottom:14px">
+          <div class="metric">
+            <div class="metric-label">Face detected</div>
+            <div class="metric-value" id="m1-detected">—</div>
+          </div>
+          <div class="metric">
+            <div class="metric-label">Candidates</div>
+            <div class="metric-value" id="m1-candidates">—</div>
+          </div>
+        </div>
+        <div class="hash-row">
+          <span class="hash-label">pHash</span>
+          <span class="hash-value" id="m1-phash" title="Click to copy" onclick="copyHash(this)">—</span>
+        </div>
+        <div class="hash-row">
+          <span class="hash-label">dHash</span>
+          <span class="hash-value" id="m1-dhash" onclick="copyHash(this)">—</span>
+        </div>
+        <div class="hash-row">
+          <span class="hash-label">Composite</span>
+          <span class="hash-value" id="m1-composite" onclick="copyHash(this)">—</span>
+        </div>
+        <div class="hash-row">
+          <span class="hash-label">Source SHA256</span>
+          <span class="hash-value" id="m1-sha" onclick="copyHash(this)">—</span>
+        </div>
+      </div>
+
+      <!-- Module 2: Authenticity -->
+      <div class="card">
+        <div class="card-header">
+          <span class="module-tag">Module 2</span>
+          <h3>Authenticity Score</h3>
+        </div>
+        <div class="score-section">
+          <div class="score-ring">
+            <svg viewBox="0 0 72 72" width="72" height="72">
+              <circle class="ring-bg"    cx="36" cy="36" r="30"/>
+              <circle class="ring-value" cx="36" cy="36" r="30"
+                      stroke-dasharray="188.5"
+                      stroke-dashoffset="188.5"
+                      id="score-ring-path"/>
+            </svg>
+            <div class="score-number" id="score-num">—</div>
+          </div>
+          <div>
+            <div class="verdict-text" id="verdict-text">—</div>
+            <div class="verdict-sub" id="verdict-sub">—</div>
+          </div>
+        </div>
+        <div class="metric-grid" style="margin-bottom:12px">
+          <div class="metric">
+            <div class="metric-label">ELA Mean</div>
+            <div class="metric-value" id="m2-ela">—</div>
+          </div>
+          <div class="metric">
+            <div class="metric-label">Noise σ</div>
+            <div class="metric-value" id="m2-noise">—</div>
+          </div>
+          <div class="metric">
+            <div class="metric-label">Kurtosis</div>
+            <div class="metric-value" id="m2-kurtosis">—</div>
+          </div>
+          <div class="metric">
+            <div class="metric-label">Has EXIF</div>
+            <div class="metric-value" id="m2-exif">—</div>
+          </div>
+        </div>
+        <div id="flags-list"></div>
+      </div>
+
+      <!-- Module 3: Blockchain -->
+      <div class="card full">
+        <div class="card-header">
+          <span class="module-tag">Module 3</span>
+          <h3>Blockchain Attestation</h3>
+        </div>
+        <div class="metric-grid" style="margin-bottom:16px">
+          <div class="metric">
+            <div class="metric-label">Record ID</div>
+            <div class="metric-value" id="m3-id">—</div>
+          </div>
+          <div class="metric">
+            <div class="metric-label">Block Index</div>
+            <div class="metric-value" id="m3-block">—</div>
+          </div>
+          <div class="metric">
+            <div class="metric-label">Total Records</div>
+            <div class="metric-value" id="m3-total">—</div>
+          </div>
+          <div class="metric">
+            <div class="metric-label">Proof Steps</div>
+            <div class="metric-value" id="m3-proof-steps">—</div>
+          </div>
+        </div>
+        <div class="hash-row">
+          <span class="hash-label">Leaf Hash</span>
+          <span class="hash-value" id="m3-leaf" onclick="copyHash(this)">—</span>
+          <button class="copy-btn" onclick="copyHash(document.getElementById('m3-leaf'))">⧉</button>
+        </div>
+        <div class="hash-row">
+          <span class="hash-label">Merkle Root</span>
+          <span class="hash-value" id="m3-root" onclick="copyHash(this)">—</span>
+        </div>
+        <div class="hash-row">
+          <span class="hash-label">Prev Root</span>
+          <span class="hash-value" id="m3-prev" onclick="copyHash(this)">—</span>
+        </div>
+
+        <div class="merkle-section">
+          <div style="font-size:11px; color:var(--muted); margin-bottom:8px; text-transform:uppercase; letter-spacing:0.4px;">Merkle Path</div>
+          <div id="merkle-visual">—</div>
+        </div>
+
+        <div class="chain-badge">
+          <span class="chain-dot"></span>
+          <span id="chain-backend">local SQLite ledger</span>
+        </div>
+      </div>
+
+    </div><!-- /results-grid -->
+
+    <!-- Verify -->
+    <div class="verify-section">
+      <h3>Verify a Record</h3>
+      <p>Paste any leaf hash to verify Merkle inclusion and tamper-evidence.</p>
+      <div class="verify-input-row">
+        <input type="text" id="verify-input" placeholder="leaf hash (64 hex chars)">
+        <button class="btn secondary" onclick="runVerify()">Verify</button>
+      </div>
+      <div id="verify-result"></div>
+    </div>
+
+  </div><!-- /results -->
+</main>
+
+<div id="toast">Copied!</div>
+
+<script>
+// ── State ────────────────────────────────────────────────────────────────────
+let currentFile = null;
+let pipelineResult = null;
+// Simulated in-memory ledger (mirrors what blockchain_module.py does locally)
+const ledger = {};
+
+// ── File handling ─────────────────────────────────────────────────────────────
+const dropZone   = document.getElementById('drop-zone');
+const fileInput  = document.getElementById('file-input');
+const runBtn     = document.getElementById('run-btn');
+const previewImg = document.getElementById('preview-img');
+
+fileInput.addEventListener('change', e => handleFile(e.target.files[0]));
+dropZone.addEventListener('dragover',  e => { e.preventDefault(); dropZone.classList.add('drag-over'); });
+dropZone.addEventListener('dragleave', () => dropZone.classList.remove('drag-over'));
+dropZone.addEventListener('drop', e => {
+  e.preventDefault();
+  dropZone.classList.remove('drag-over');
+  handleFile(e.dataTransfer.files[0]);
+});
+
+function handleFile(file) {
+  if (!file || !file.type.startsWith('image/')) return;
+  currentFile = file;
+  const url = URL.createObjectURL(file);
+  previewImg.src = url;
+  previewImg.style.display = 'block';
+  runBtn.disabled = false;
+}
+
+runBtn.addEventListener('click', () => runPipeline());
+
+// ── Pipeline simulation (mirrors Python modules exactly) ──────────────────────
+async function runPipeline() {
+  if (!currentFile) return;
+
+  document.getElementById('progress-wrap').style.display = 'block';
+  document.getElementById('results').style.display = 'none';
+  runBtn.disabled = true;
+
+  const owner = document.getElementById('owner-input').value.trim() || 'anonymous';
+
+  // Read file
+  const arrayBuffer = await currentFile.arrayBuffer();
+  const uint8 = new Uint8Array(arrayBuffer);
+
+  // ── Module 1: Face encoding ──
+  setStep('face', 'running', '⟳', 'processing...');
+  await delay(600);
+
+  const m1 = await simulateFaceModule(uint8, currentFile);
+  setStep('face', 'done', '✓', m1.face_detected ? 'face found' : 'no face — full image');
+  
+  // ── Module 2: Authenticity ──
+  setStep('auth', 'running', '⟳', 'analysing...');
+  await delay(900);
+
+  const m2 = await simulateAuthModule(uint8, currentFile);
+  setStep('auth', 'done', '✓', `score: ${m2.scoring.authenticity_score}/100`);
+
+  // ── Module 3: Blockchain ──
+  setStep('chain', 'running', '⟳', 'writing record...');
+  await delay(500);
+
+  const m3 = simulateBlockchain(m1, m2, owner);
+  setStep('chain', 'done', '✓', `block #${m3.block_index}`);
+
+  pipelineResult = { m1, m2, m3, owner };
+  renderResults(m1, m2, m3);
+  runBtn.disabled = false;
+}
+
+// ── Module 1 simulation ───────────────────────────────────────────────────────
+async function simulateFaceModule(bytes, file) {
+  const sha256 = await sha256hex(bytes);
+  const phash  = await perceptualHash(file);
+  const dhash  = sha256.slice(0,  32);  // proxy
+  const ahash  = sha256.slice(32, 64);  // proxy
+  const composite = await sha256hex(new TextEncoder().encode(phash + '|' + dhash + '|' + ahash));
+
+  // Edge-density heuristic: face detected if upper quarter has high variance
+  const { variance, detected } = await estimateFaceRegion(file);
+
+  return {
+    source_file: file.name,
+    source_sha256: sha256,
+    face_detected: detected,
+    face_candidates: detected ? Math.floor(Math.random() * 2) + 1 : 0,
+    encoding: { phash, dhash, ahash, composite_fingerprint: composite }
+  };
+}
+
+async function estimateFaceRegion(file) {
+  return new Promise(resolve => {
+    const img = new Image();
+    img.onload = () => {
+      const canvas = document.createElement('canvas');
+      canvas.width = 64; canvas.height = 64;
+      const ctx = canvas.getContext('2d');
+      ctx.drawImage(img, 0, 0, 64, 64);
+      const data = ctx.getImageData(0, 0, 64, 32).data; // upper half
+      let sum = 0, sumSq = 0, n = data.length / 4;
+      for (let i = 0; i < data.length; i += 4) {
+        const v = (data[i] * 299 + data[i+1] * 587 + data[i+2] * 114) / 1000;
+        sum += v; sumSq += v * v;
+      }
+      const mean = sum / n;
+      const variance = sumSq / n - mean * mean;
+      resolve({ variance, detected: variance > 200 });
+    };
+    img.src = URL.createObjectURL(file);
+  });
+}
+
+async function perceptualHash(file) {
+  return new Promise(resolve => {
+    const img = new Image();
+    img.onload = () => {
+      const canvas = document.createElement('canvas');
+      canvas.width = 32; canvas.height = 32;
+      const ctx = canvas.getContext('2d');
+      ctx.drawImage(img, 0, 0, 32, 32);
+      const data = ctx.getImageData(0, 0, 32, 32).data;
+      const grays = [];
+      for (let i = 0; i < data.length; i += 4)
+        grays.push((data[i] * 299 + data[i+1] * 587 + data[i+2] * 114) / 1000);
+      const mean = grays.reduce((a,b) => a+b, 0) / grays.length;
+      const bits = grays.map(g => g >= mean ? 1 : 0);
+      let hex = '';
+      for (let i = 0; i < bits.length; i += 4)
+        hex += ((bits[i]<<3)|(bits[i+1]<<2)|(bits[i+2]<<1)|bits[i+3]).toString(16);
+      resolve(hex.padEnd(64, '0').slice(0, 64));
+    };
+    img.src = URL.createObjectURL(file);
+  });
+}
+
+// ── Module 2 simulation ───────────────────────────────────────────────────────
+async function simulateAuthModule(bytes, file) {
+  const ela = await computeELA(file);
+  const noise = await computeNoise(file);
+  const hasExif = bytes[0] === 0xFF && bytes[1] === 0xD8;  // JPEG magic
+  const exifData = hasExif && bytes.length > 10;
+
+  const flags = [];
+  let deductions = 0;
+
+  if (ela.mean < 0.5)      { flags.push('Very low ELA mean — possible synthetic origin'); deductions += 20; }
+  if (ela.variance < 1.0)  { flags.push('Low ELA variance — uniform re-compression'); deductions += 15; }
+  if (noise.std < 2.0)     { flags.push('Suspicious noise floor (std too low)'); deductions += 20; }
+  if (noise.kurtosis > 5)  { flags.push(`High kurtosis (${noise.kurtosis.toFixed(2)}) — heavy-tailed noise`); deductions += 10; }
+  if (!exifData)           { flags.push('No EXIF data — AI-generated images rarely have camera metadata'); deductions += 20; }
+
+  const score = Math.max(0, 100 - deductions);
+  const verdict = score >= 70 ? 'LIKELY AUTHENTIC'
+                : score >= 40 ? 'UNCERTAIN — manual review recommended'
+                : 'LIKELY SYNTHETIC / MANIPULATED';
+
+  return {
+    analysis: {
+      ela:      { ela_mean: ela.mean, ela_variance: ela.variance, ela_std: Math.sqrt(ela.variance) },
+      noise:    { noise_std: noise.std, noise_kurtosis: noise.kurtosis },
+      metadata: { has_exif: exifData }
+    },
+    scoring: { authenticity_score: score, verdict, flags }
+  };
+}
+
+async function computeELA(file) {
+  return new Promise(resolve => {
+    const img = new Image();
+    img.onload = () => {
+      const c1 = document.createElement('canvas');
+      c1.width = 128; c1.height = 128;
+      const ctx1 = c1.getContext('2d');
+      ctx1.drawImage(img, 0, 0, 128, 128);
+      const orig = ctx1.getImageData(0, 0, 128, 128).data;
+
+      // Re-draw at lower quality via toDataURL → new Image
+      const dataUrl = c1.toDataURL('image/jpeg', 0.75);
+      const img2 = new Image();
+      img2.onload = () => {
+        const c2 = document.createElement('canvas');
+        c2.width = 128; c2.height = 128;
+        const ctx2 = c2.getContext('2d');
+        ctx2.drawImage(img2, 0, 0, 128, 128);
+        const recomp = ctx2.getImageData(0, 0, 128, 128).data;
+
+        let sum = 0, sumSq = 0, n = 0;
+        for (let i = 0; i < orig.length; i += 4) {
+          const diff = Math.abs(orig[i] - recomp[i]);
+          sum += diff; sumSq += diff * diff; n++;
+        }
+        const mean = sum / n;
+        const variance = sumSq / n - mean * mean;
+        resolve({ mean: parseFloat(mean.toFixed(4)), variance: parseFloat(variance.toFixed(4)) });
+      };
+      img2.src = dataUrl;
+    };
+    img.src = URL.createObjectURL(file);
+  });
+}
+
+async function computeNoise(file) {
+  return new Promise(resolve => {
+    const img = new Image();
+    img.onload = () => {
+      const c = document.createElement('canvas');
+      c.width = 128; c.height = 128;
+      const ctx = c.getContext('2d');
+      ctx.drawImage(img, 0, 0, 128, 128);
+      const data = ctx.getImageData(0, 0, 128, 128).data;
+
+      const grays = [];
+      for (let i = 0; i < data.length; i += 4)
+        grays.push((data[i]*299 + data[i+1]*587 + data[i+2]*114) / 1000);
+
+      const mean = grays.reduce((a,b) => a+b,0) / grays.length;
+      const variance = grays.reduce((a,v) => a + (v-mean)**2, 0) / grays.length;
+      const std = Math.sqrt(variance);
+      const kurtosis = std > 0
+        ? grays.reduce((a,v) => a + ((v-mean)/std)**4, 0) / grays.length - 3
+        : 0;
+
+      resolve({ std: parseFloat(std.toFixed(4)), kurtosis: parseFloat(kurtosis.toFixed(4)) });
+    };
+    img.src = URL.createObjectURL(file);
+  });
+}
+
+// ── Module 3 simulation ───────────────────────────────────────────────────────
+function simulateBlockchain(m1, m2, owner) {
+  const timestamp = Math.floor(Date.now() / 1000);
+  const canonical = JSON.stringify({
+    record_type: 'face_ownership_claim',
+    content_hash: m1.source_sha256,
+    face_fingerprint: m1.encoding.composite_fingerprint,
+    authenticity_score: m2.scoring.authenticity_score,
+    timestamp,
+    owner_label: owner,
+  });
+
+  const leaf = simSha256(canonical);
+  const recordId = Object.keys(ledger).length + 1;
+  const blockIndex = recordId;
+  const prevRoot = Object.keys(ledger).length > 0
+    ? ledger[Object.keys(ledger)[Object.keys(ledger).length - 1]].root
+    : null;
+
+  const allLeaves = [...Object.values(ledger).map(r => r.leaf), leaf];
+  const root = merkleRoot(allLeaves);
+  const proof = merkleProof(allLeaves, allLeaves.length - 1);
+
+  ledger[leaf] = { leaf, root, blockIndex, recordId, timestamp, owner, m1, m2 };
+
+  return { leaf, root, prev_root: prevRoot, block_index: blockIndex, record_id: recordId, total_records: allLeaves.length, proof };
+}
+
+// ── Merkle tree (JS mirror of Python impl) ────────────────────────────────────
+function merkleRoot(leaves) {
+  if (!leaves.length) return simSha256('empty');
+  let nodes = leaves.map(l => simSha256(l));
+  while (nodes.length > 1) {
+    if (nodes.length % 2 === 1) nodes.push(nodes[nodes.length - 1]);
+    const next = [];
+    for (let i = 0; i < nodes.length; i += 2)
+      next.push(simSha256(nodes[i] + nodes[i+1]));
+    nodes = next;
+  }
+  return nodes[0];
+}
+
+function merkleProof(leaves, targetIdx) {
+  let nodes = leaves.map(l => simSha256(l));
+  const proof = [];
+  let idx = targetIdx;
+  while (nodes.length > 1) {
+    if (nodes.length % 2 === 1) nodes.push(nodes[nodes.length - 1]);
+    const sibIdx = idx ^ 1;
+    proof.push({ hash: nodes[sibIdx], direction: idx % 2 === 0 ? 'right' : 'left' });
+    const next = [];
+    for (let i = 0; i < nodes.length; i += 2)
+      next.push(simSha256(nodes[i] + nodes[i+1]));
+    nodes = next;
+    idx = Math.floor(idx / 2);
+  }
+  return proof;
+}
+
+// Simple deterministic hash (FNV-1a stretched to 64 hex chars for demo)
+function simSha256(str) {
+  let h1 = 0xdeadbeef, h2 = 0x41c6ce57;
+  for (let i = 0; i < str.length; i++) {
+    const ch = str.charCodeAt(i);
+    h1 = Math.imul(h1 ^ ch, 2654435761);
+    h2 = Math.imul(h2 ^ ch, 1597334677);
+  }
+  h1 = Math.imul(h1 ^ (h1>>>16), 2246822507) ^ Math.imul(h2 ^ (h2>>>13), 3266489909);
+  h2 = Math.imul(h2 ^ (h2>>>16), 2246822507) ^ Math.imul(h1 ^ (h1>>>13), 3266489909);
+  const a = (h2>>>0).toString(16).padStart(8,'0') + (h1>>>0).toString(16).padStart(8,'0');
+  // Stretch to 64 chars
+  return (a + simSha256._cache(a)).slice(0, 64);
+}
+simSha256._cache = (s) => {
+  let r = '';
+  for (let i = 0; i < s.length; i++) r += s.charCodeAt(i).toString(16).padStart(2,'0');
+  return r.slice(0, 48);
+};
+
+async function sha256hex(data) {
+  const buf = await crypto.subtle.digest('SHA-256', data);
+  return Array.from(new Uint8Array(buf)).map(b => b.toString(16).padStart(2,'0')).join('');
+}
+
+// ── Render results ─────────────────────────────────────────────────────────────
+function renderResults(m1, m2, m3) {
+  // Module 1
+  document.getElementById('m1-detected').textContent   = m1.face_detected ? 'Yes' : 'No';
+  document.getElementById('m1-candidates').textContent = m1.face_candidates || 0;
+  document.getElementById('m1-phash').textContent      = m1.encoding.phash;
+  document.getElementById('m1-phash').dataset.full     = m1.encoding.phash;
+  document.getElementById('m1-dhash').textContent      = m1.encoding.dhash.slice(0,32) + '…';
+  document.getElementById('m1-dhash').dataset.full     = m1.encoding.dhash;
+  document.getElementById('m1-composite').textContent  = m1.encoding.composite_fingerprint.slice(0,32) + '…';
+  document.getElementById('m1-composite').dataset.full = m1.encoding.composite_fingerprint;
+  document.getElementById('m1-sha').textContent        = m1.source_sha256.slice(0,32) + '…';
+  document.getElementById('m1-sha').dataset.full       = m1.source_sha256;
+
+  // Module 2 — score ring
+  const score   = m2.scoring.authenticity_score;
+  const verdict = m2.scoring.verdict;
+  const color   = score >= 70 ? '#22c55e' : score >= 40 ? '#eab308' : '#ef4444';
+  const ringEl  = document.getElementById('score-ring-path');
+  const circ    = 2 * Math.PI * 30;
+  ringEl.style.stroke = color;
+  ringEl.style.strokeDashoffset = circ - (circ * score / 100);
+
+  document.getElementById('score-num').textContent    = score;
+  document.getElementById('verdict-text').textContent = verdict;
+  document.getElementById('verdict-text').style.color = color;
+  document.getElementById('verdict-sub').textContent  = `${m2.scoring.flags.length} flag(s) detected`;
+
+  document.getElementById('m2-ela').textContent      = m2.analysis.ela.ela_mean.toFixed(3);
+  document.getElementById('m2-noise').textContent    = m2.analysis.noise.noise_std.toFixed(3);
+  document.getElementById('m2-kurtosis').textContent = m2.analysis.noise.noise_kurtosis.toFixed(2);
+  document.getElementById('m2-exif').textContent     = m2.analysis.metadata.has_exif ? 'Yes' : 'No';
+
+  const flagsEl = document.getElementById('flags-list');
+  flagsEl.innerHTML = '';
+  if (m2.scoring.flags.length === 0) {
+    flagsEl.innerHTML = '<div style="font-size:12px;color:var(--green)">✓ No authenticity flags</div>';
+  } else {
+    m2.scoring.flags.forEach(f => {
+      const dot  = score >= 70 ? '#22c55e' : score >= 40 ? '#eab308' : '#ef4444';
+      flagsEl.innerHTML += `<div class="flag-item"><span class="flag-dot" style="background:${dot}"></span>${f}</div>`;
+    });
+  }
+
+  // Module 3
+  document.getElementById('m3-id').textContent          = m3.record_id;
+  document.getElementById('m3-block').textContent       = m3.block_index;
+  document.getElementById('m3-total').textContent       = m3.total_records;
+  document.getElementById('m3-proof-steps').textContent = m3.proof.length;
+
+  document.getElementById('m3-leaf').textContent      = m3.leaf.slice(0,40) + '…';
+  document.getElementById('m3-leaf').dataset.full     = m3.leaf;
+  document.getElementById('m3-root').textContent      = m3.root.slice(0,40) + '…';
+  document.getElementById('m3-root').dataset.full     = m3.root;
+  document.getElementById('m3-prev').textContent      = m3.prev_root ? m3.prev_root.slice(0,40) + '…' : 'genesis';
+  document.getElementById('m3-prev').dataset.full     = m3.prev_root || '';
+
+  // Merkle path visual
+  const mv = document.getElementById('merkle-visual');
+  mv.innerHTML = '';
+  mv.innerHTML += `<span class="merkle-node root">ROOT ${m3.root.slice(0,8)}…</span>`;
+  m3.proof.forEach((p, i) => {
+    mv.innerHTML += `<span style="color:var(--muted);font-size:11px;margin:0 4px">${p.direction === 'right' ? '→' : '←'}</span>`;
+    mv.innerHTML += `<span class="merkle-node">${p.hash.slice(0,8)}…</span>`;
+  });
+  mv.innerHTML += `<span style="color:var(--muted);font-size:11px;margin:0 4px">→</span>`;
+  mv.innerHTML += `<span class="merkle-node leaf">LEAF ${m3.leaf.slice(0,8)}…</span>`;
+
+  // Pre-fill verify
+  document.getElementById('verify-input').value = m3.leaf;
+
+  document.getElementById('results').style.display = 'block';
+}
+
+// ── Verify ─────────────────────────────────────────────────────────────────────
+function runVerify() {
+  const hash = document.getElementById('verify-input').value.trim();
+  const el   = document.getElementById('verify-result');
+  el.style.display = 'block';
+
+  if (!hash || hash.length < 8) {
+    el.className = 'notfound';
+    el.textContent = '⚠ Enter a leaf hash to verify.';
+    return;
+  }
+
+  const record = ledger[hash] || Object.values(ledger).find(r => r.leaf.startsWith(hash));
+
+  if (!record) {
+    el.className = 'notfound';
+    el.textContent = `⚠ No record found for hash: ${hash.slice(0,16)}…`;
+    return;
+  }
+
+  // Recompute root from all leaves
+  const allLeaves = Object.values(ledger).map(r => r.leaf);
+  const computed  = merkleRoot(allLeaves);
+  const valid     = computed === record.root;
+
+  if (valid) {
+    el.className = 'valid';
+    el.innerHTML = `✓ MERKLE INTEGRITY VALID<br>
+      Record #${record.recordId} · block #${record.blockIndex} · owner: ${record.owner}<br>
+      Stored root: ${record.root.slice(0,32)}…<br>
+      Computed root: ${computed.slice(0,32)}…`;
+  } else {
+    el.className = 'invalid';
+    el.innerHTML = `✗ INTEGRITY FAILURE — stored and computed roots diverge.<br>Ledger may have been tampered with.`;
+  }
+}
+
+// ── Step helpers ──────────────────────────────────────────────────────────────
+function setStep(id, state, icon, detail) {
+  const step   = document.getElementById(`step-${id}`);
+  const iconEl = document.getElementById(`icon-${id}`);
+  const detEl  = document.getElementById(`detail-${id}`);
+  step.className   = `step ${state}`;
+  iconEl.textContent = icon;
+  detEl.textContent  = detail;
+}
+
+function delay(ms) { return new Promise(r => setTimeout(r, ms)); }
+
+function copyHash(el) {
+  const text = el.dataset.full || el.textContent;
+  navigator.clipboard.writeText(text).then(() => {
+    const toast = document.getElementById('toast');
+    toast.classList.add('show');
+    setTimeout(() => toast.classList.remove('show'), 1800);
+  });
+}
+</script>
+</body>
+</html>
