@@ -26,6 +26,9 @@ from face_module import process_image, faces_match
 from deepfake_module import analyse_image
 from blockchain_module import AttestationRecord, attest, verify_record, list_records
 
+# --- NEW: Import your vision module ---
+from vision import run_search
+
 try:
     from colorama import Fore, Style, init as colorama_init
     colorama_init()
@@ -91,8 +94,16 @@ def cmd_register(image_path: str, owner_label: str = "anonymous", backend: str =
     ok(f"Composite:  {enc['composite_fingerprint'][:32]}...")
     ok(f"Source SHA: {face_result['source_sha256'][:32]}...")
 
-    section("MODULE 2 — Content Authenticity Analysis")
+    # ── NEW: MODULE 1B — Genuine Reverse-Image Search ───────────────────
+    section("MODULE 2 — Reverse-Image Search (Social Media Match)")
+    info("Executing genuine reverse lookup via Google Lens API...")
+    _, social_url = run_search(image_path)
+    if "http" in social_url:
+        ok(f"Verified Social Match: {Fore.GREEN}{social_url}{Style.RESET_ALL}")
+    else:
+        warn(f"Social Match: {social_url}")
 
+    section("MODULE 3 — Content Authenticity Analysis")
     auth_result = analyse_image(image_path)
     scoring = auth_result["scoring"]
 
@@ -113,8 +124,9 @@ def cmd_register(image_path: str, owner_label: str = "anonymous", backend: str =
     noise = auth_result["analysis"]["noise"]
     info(f"Noise std={noise['noise_std']:.3f}  kurtosis={noise['noise_kurtosis']:.3f}")
 
-    section("MODULE 3 — Blockchain Attestation")
+    section("MODULE 4 — Blockchain Attestation")
 
+    # --- UPDATED: Added social_media_match to metadata ---
     record = AttestationRecord(
         record_type="face_ownership_claim",
         content_hash=face_result["source_sha256"],
@@ -124,6 +136,7 @@ def cmd_register(image_path: str, owner_label: str = "anonymous", backend: str =
         timestamp=int(time.time()),
         owner_label=owner_label,
         metadata_json=json.dumps({
+            "social_media_match": social_url,
             "phash": enc["phash"],
             "dhash": enc["dhash"],
             "ela_mean": ela["ela_mean"],
@@ -153,10 +166,11 @@ def cmd_register(image_path: str, owner_label: str = "anonymous", backend: str =
     print(f"""
 {Fore.GREEN}{Style.BRIGHT}
   ╔─────────────────────────────────────────────────╗
-  ║  RECORD SAVED — SAVE YOUR LEAF HASH TO VERIFY  ║
+  ║   RECORD SAVED — SAVE YOUR LEAF HASH TO VERIFY  ║
   ╚─────────────────────────────────────────────────╝
 {Style.RESET_ALL}
   Leaf hash (your receipt): {Fore.CYAN}{local['leaf_hash']}{Style.RESET_ALL}
+  Social Media Match:       {Fore.CYAN}{social_url}{Style.RESET_ALL}
 
   Verify later with:
     python pipeline.py verify {local['leaf_hash']}
@@ -183,6 +197,11 @@ def cmd_verify(leaf_hash: str):
     ok(f"Timestamp:     {time.strftime('%Y-%m-%d %H:%M:%S UTC', time.gmtime(result['timestamp']))}")
     ok(f"Verdict:       {result['verdict']}")
     ok(f"Content hash:  {result['content_hash'][:32]}...")
+    
+    # NEW: Extract and display social match if it exists
+    metadata = json.loads(result.get("metadata_json", "{}"))
+    if "social_media_match" in metadata:
+        ok(f"Social Match:  {metadata['social_media_match']}")
 
     print()
     if result["integrity_valid"]:
