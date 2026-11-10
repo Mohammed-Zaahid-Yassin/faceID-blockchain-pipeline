@@ -14,6 +14,8 @@ The pipeline combines computer vision and cryptographic techniques with publicly
 
 ---
 
+---
+
 ## Demonstration
 
 A complete demonstration of the project is available on YouTube:
