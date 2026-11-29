@@ -541,12 +541,18 @@ https://youtu.be/F2NSfAibjzM
 
 ---
 
-# Author
+# Authors
 
 **Mohammed Zaahid Yassin**
 
 GitHub:
 https://github.com/Mohammed-Zaahid-Yassin
+
+**Mamunuri Sri Harshith**
+
+GitHub:
+https://github.com/Programmer04-alt
+
 
 Project Repository:
 https://github.com/Mohammed-Zaahid-Yassin/faceID-blockchain-pipeline
@@ -567,12 +573,4 @@ The blockchain component is intended to provide data integrity and verifiable at
 
 # License
 
-If this project is intended to be open source, add the appropriate license to the repository and reference it here.
-
-For example:
-
-```text
-This project is licensed under the MIT License.
-```
-
-Do not add a license statement unless the corresponding `LICENSE` file has actually been added to the repository.
+This Project is Built as an Open Source Project.
